@@ -5,7 +5,7 @@ services:
     ports:
       - 127.0.0.1:25:25
     env_file:
-      - ./environments/smtp.env
+      - ./environments/smtp.env.example
   postgres:
     image: postgres:17
     container_name: postgres
@@ -41,13 +41,33 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
     ports:
       - "9090:9090"
-  alertmanager:
-    image: prom/alertmanager:v0.28.1
-    container_name: alertmanager
-    volumes:
-      - ./alertmanager:/etc/alertmanager/
+  pushgateway:
+    image: prom/pushgateway:latest
+    container_name: pushgateway
     ports:
-      - 9093:9093
+      - "9091:9091"
+  cpu-freq-pusher:
+    image: alpine:3.18
+    container_name: cpu-freq-pusher
+    volumes:
+      - ./scripts:/opt/scripts:ro
+    working_dir: /opt/scripts
+    command: sh -c "apk add --no-cache bash curl coreutils awk >/dev/null 2>&1 || true; chmod +x /opt/scripts/push_cpu_freq.sh; while true; do /opt/scripts/push_cpu_freq.sh http://pushgateway:9091; sleep 60; done"
+    restart: unless-stopped
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    pid: "host"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.filesystem
+    ports:
+      - "9100:9100"
   grafana:
     image: grafana/grafana:${GRAFANA_VERSION:-12.2.0}
     #image: grafana/grafana-oss:main
